@@ -10,6 +10,7 @@
 //! - [`InvalidSymbolLiteralRule`] (`ARK-STOR-007`)
 //! - [`UnprotectedWasmUpgradeRule`] (`ARK-UPG-001`)
 //! - [`MissingUpgradeMechanismRule`] (`ARK-UPG-002`)
+//! - [`UnprotectedInitializeRule`] (`ARK-INIT-001`)
 
 mod invalid_ttl_bounds;
 mod loop_storage;
@@ -20,6 +21,7 @@ mod struct_footprint;
 mod symbol_length;
 mod temp_critical_state;
 mod unbounded_instance;
+mod unprotected_init;
 mod unprotected_upgrade;
 
 pub use invalid_ttl_bounds::InvalidTtlBoundsRule;
@@ -31,6 +33,7 @@ pub use struct_footprint::LargeFixedStructFootprintRule;
 pub use symbol_length::InvalidSymbolLiteralRule;
 pub use temp_critical_state::CriticalStateInTempStorageRule;
 pub use unbounded_instance::UnboundedInstanceStorageRule;
+pub use unprotected_init::UnprotectedInitializeRule;
 pub use unprotected_upgrade::UnprotectedWasmUpgradeRule;
 
 use crate::parser::AstAnalysisContext;
@@ -67,5 +70,6 @@ pub fn default_ast_rules() -> Vec<Box<dyn AstRule>> {
         Box::new(UnprotectedWasmUpgradeRule),
         Box::new(MissingUpgradeMechanismRule),
         Box::new(LargeFixedStructFootprintRule),
+        Box::new(UnprotectedInitializeRule),
     ]
 }
