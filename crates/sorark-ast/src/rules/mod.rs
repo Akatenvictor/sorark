@@ -10,9 +10,7 @@
 //! - [`InvalidSymbolLiteralRule`] (`ARK-STOR-007`)
 //! - [`UnprotectedWasmUpgradeRule`] (`ARK-UPG-001`)
 //! - [`MissingUpgradeMechanismRule`] (`ARK-UPG-002`)
-//! - [`StateMutationAfterExternalCallRule`] (`ARK-XCALL-001`)
-//! - [`StorageGetUnwrapRule`] (`ARK-PANIC-001`)
-//! - [`UncheckedFinancialArithmeticRule`] (`ARK-ARITH-001`)
+//! - [`UnprotectedInitializeRule`] (`ARK-INIT-001`)
 
 mod invalid_ttl_bounds;
 mod loop_storage;
@@ -25,7 +23,7 @@ mod temp_critical_state;
 mod external_call_order;
 mod storage_unwrap;
 mod unbounded_instance;
-mod unchecked_arithmetic;
+mod unprotected_init;
 mod unprotected_upgrade;
 
 pub use invalid_ttl_bounds::InvalidTtlBoundsRule;
@@ -39,7 +37,7 @@ pub use temp_critical_state::CriticalStateInTempStorageRule;
 pub use external_call_order::StateMutationAfterExternalCallRule;
 pub use storage_unwrap::StorageGetUnwrapRule;
 pub use unbounded_instance::UnboundedInstanceStorageRule;
-pub use unchecked_arithmetic::UncheckedFinancialArithmeticRule;
+pub use unprotected_init::UnprotectedInitializeRule;
 pub use unprotected_upgrade::UnprotectedWasmUpgradeRule;
 
 use crate::parser::AstAnalysisContext;
@@ -76,8 +74,6 @@ pub fn default_ast_rules() -> Vec<Box<dyn AstRule>> {
         Box::new(UnprotectedWasmUpgradeRule),
         Box::new(MissingUpgradeMechanismRule),
         Box::new(LargeFixedStructFootprintRule),
-        Box::new(StateMutationAfterExternalCallRule),
-        Box::new(StorageGetUnwrapRule),
-        Box::new(UncheckedFinancialArithmeticRule),
+        Box::new(UnprotectedInitializeRule),
     ]
 }

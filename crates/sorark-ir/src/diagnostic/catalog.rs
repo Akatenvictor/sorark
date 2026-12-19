@@ -35,7 +35,7 @@ pub fn find_rule_descriptor(rule_id: &str) -> Option<RuleDescriptor> {
 }
 
 /// Descriptors for the 10 Pass-2 Rust AST static analysis rules (`ARK-STOR-*`, `ARK-UPG-*`, `ARK-FOOT-*`).
-fn ast_rule_descriptors() -> [RuleDescriptor; 10] {
+fn ast_rule_descriptors() -> [RuleDescriptor; 11] {
     [
         RuleDescriptor {
             id: "ARK-STOR-001",
@@ -198,6 +198,25 @@ pub struct MonolithicOracleSnapshot {
             good_example: r#"#[contracttype]
 pub enum DataKey {
     FeedChunk(u32), // Split large blobs into individual persistent keys
+}"#,
+        },
+        RuleDescriptor {
+            id: "ARK-INIT-001",
+            title: "Unprotected Initialize Re-initialization Vulnerability",
+            category: RuleCategory::UpgradeAuth,
+            default_severity: Severity::Error,
+            description: "Detects initialize() or init() entrypoints that overwrite instance() or persistent() storage without first verifying the contract is not already initialized. An attacker can call initialize() a second time to hijack admin ownership or reset critical state.",
+            remediation: "Add an initialization guard: check env.storage().instance().has(&DataKey::Admin) or env.storage().instance().get(&DataKey::Admin) and panic if already set, or use a dedicated is_initialized flag before overwriting administrative state.",
+            bad_example: r#"pub fn initialize(env: Env, admin: Address) {
+    // Missing initialization check allows re-initialization attack!
+    env.storage().instance().set(&DataKey::Admin, &admin);
+}"#,
+            good_example: r#"pub fn initialize(env: Env, admin: Address) {
+    if env.storage().instance().has(&DataKey::Admin) {
+        panic!("Already initialized");
+    }
+    env.storage().instance().set(&DataKey::Admin, &admin);
+    env.storage().instance().extend_ttl(17_280, 518_400);
 }"#,
         },
     ]

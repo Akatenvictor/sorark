@@ -21,7 +21,7 @@ pub use rules::{
     AstRule, CriticalStateInTempStorageRule, InvalidSymbolLiteralRule, InvalidTtlBoundsRule,
     LargeFixedStructFootprintRule, LoopStorageAccessRule, MissingExtendTtlRule,
     MissingUpgradeMechanismRule, RedundantHasBeforeGetRule, UnboundedInstanceStorageRule,
-    UnprotectedWasmUpgradeRule, default_ast_rules,
+    UnprotectedInitializeRule, UnprotectedWasmUpgradeRule, default_ast_rules,
 };
 pub use rules::{
     StateMutationAfterExternalCallRule, StorageGetUnwrapRule, UncheckedFinancialArithmeticRule,
@@ -322,6 +322,135 @@ mod tests {
         assert!(
             diags.iter().any(|d| d.rule_id == "ARK-FOOT-001"),
             "Expected ARK-FOOT-001 for >4 KiB fixed struct, got: {diags:#?}"
+        );
+    }
+
+    #[test]
+    fn detects_unprotected_initialize_vulnerability() {
+        let src = r#"
+            use soroban_sdk::{contract, contractimpl, contracttype, Address, Env};
+
+            #[contracttype]
+            pub enum DataKey {
+                Admin,
+                Config,
+            }
+
+            #[contract]
+            pub struct VulnerableVault;
+
+            #[contractimpl]
+            impl VulnerableVault {
+                pub fn initialize(env: Env, admin: Address) {
+                    // Missing initialization check! Attacker can call this again.
+                    env.storage().instance().set(&DataKey::Admin, &admin);
+                }
+            }
+        "#;
+        let ctx = parse_single_source("vulnerable_vault", "src/lib.rs", src).unwrap();
+        let diags = run_rules_on_context(&ctx, &SorarkConfig::default());
+        assert!(
+            diags.iter().any(|d| d.rule_id == "ARK-INIT-001"),
+            "Expected ARK-INIT-001 for unprotected initialize, got: {diags:#?}"
+        );
+    }
+
+    #[test]
+    fn allows_protected_initialize_with_guard() {
+        let src = r#"
+            use soroban_sdk::{contract, contractimpl, contracttype, Address, Env};
+
+            #[contracttype]
+            pub enum DataKey {
+                Admin,
+            }
+
+            #[contract]
+            pub struct SafeVault;
+
+            #[contractimpl]
+            impl SafeVault {
+                pub fn initialize(env: Env, admin: Address) {
+                    if env.storage().instance().has(&DataKey::Admin) {
+                        panic!("Already initialized");
+                    }
+                    env.storage().instance().set(&DataKey::Admin, &admin);
+                    env.storage().instance().extend_ttl(17_280, 518_400);
+                }
+            }
+        "#;
+        let ctx = parse_single_source("safe_vault", "src/lib.rs", src).unwrap();
+        let diags = run_rules_on_context(&ctx, &SorarkConfig::default());
+        assert!(
+            !diags.iter().any(|d| d.rule_id == "ARK-INIT-001"),
+            "Expected no ARK-INIT-001 for protected initialize with has() check, got: {diags:#?}"
+        );
+    }
+
+    #[test]
+    fn allows_protected_initialize_with_get_check() {
+        let src = r#"
+            use soroban_sdk::{contract, contractimpl, contracttype, Address, Env};
+
+            #[contracttype]
+            pub enum DataKey {
+                Admin,
+            }
+
+            #[contract]
+            pub struct SafeVault;
+
+            #[contractimpl]
+            impl SafeVault {
+                pub fn initialize(env: Env, admin: Address) {
+                    let existing: Option<Address> = env.storage().instance().get(&DataKey::Admin);
+                    if existing.is_some() {
+                        panic!("Already initialized");
+                    }
+                    env.storage().instance().set(&DataKey::Admin, &admin);
+                }
+            }
+        "#;
+        let ctx = parse_single_source("safe_vault", "src/lib.rs", src).unwrap();
+        let diags = run_rules_on_context(&ctx, &SorarkConfig::default());
+        assert!(
+            !diags.iter().any(|d| d.rule_id == "ARK-INIT-001"),
+            "Expected no ARK-INIT-001 for protected initialize with get() check, got: {diags:#?}"
+        );
+    }
+
+    #[test]
+    fn allows_protected_initialize_via_helper_function() {
+        let src = r#"
+            use soroban_sdk::{contract, contractimpl, contracttype, Address, Env};
+
+            #[contracttype]
+            pub enum DataKey {
+                Admin,
+            }
+
+            #[contract]
+            pub struct SafeVault;
+
+            #[contractimpl]
+            impl SafeVault {
+                pub fn initialize(env: Env, admin: Address) {
+                    ensure_not_initialized(&env);
+                    env.storage().instance().set(&DataKey::Admin, &admin);
+                }
+            }
+
+            fn ensure_not_initialized(env: &Env) {
+                if env.storage().instance().has(&DataKey::Admin) {
+                    panic!("Already initialized");
+                }
+            }
+        "#;
+        let ctx = parse_single_source("safe_vault", "src/lib.rs", src).unwrap();
+        let diags = run_rules_on_context(&ctx, &SorarkConfig::default());
+        assert!(
+            !diags.iter().any(|d| d.rule_id == "ARK-INIT-001"),
+            "Expected no ARK-INIT-001 for protected initialize with helper function check, got: {diags:#?}"
         );
     }
 }
