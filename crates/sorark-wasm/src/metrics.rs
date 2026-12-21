@@ -34,6 +34,7 @@ pub struct WasmMetrics {
     pub rustc_version: Option<String>,
     /// Number of IEEE-754 floating-point (`f32`/`f64`) instructions found in code sections.
     pub float_instruction_count: usize,
+    pub panic_string_matches: Vec<String>,
 }
 
 impl WasmMetrics {
@@ -55,6 +56,7 @@ impl WasmMetrics {
             rs_soroban_env_version: None,
             rustc_version: None,
             float_instruction_count: 0,
+            panic_string_matches: Vec::new(),
         }
     }
 }

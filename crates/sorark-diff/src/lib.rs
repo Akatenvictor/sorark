@@ -14,7 +14,8 @@ pub use report::{DiffReport, compare_contract_modules};
 pub use rule::{DiffRule, default_diff_rules};
 pub use rules::{
     ConstructorMigrationDiffRule, EnumAndUnionLayoutDiffRule, ErrorEnumDiffRule,
-    EventSchemaDiffRule, FunctionAbiDiffRule, ProtocolVersionDiffRule, StructLayoutDiffRule,
+    AuthRegressionDiffRule, EventSchemaDiffRule, FunctionAbiDiffRule, ProtocolVersionDiffRule,
+    StructLayoutDiffRule,
 };
 
 #[cfg(test)]
@@ -87,6 +88,7 @@ mod tests {
             return_type: TypeRef::I128,
             file: Some("v1/lib.rs".to_string()),
             line: Some(40),
+            requires_auth: None,
         });
 
         let mut v2 = ContractModule::new(
@@ -148,6 +150,7 @@ mod tests {
             return_type: TypeRef::I128,
             file: Some("v2/lib.rs".to_string()),
             line: Some(40),
+            requires_auth: None,
         });
 
         let report = compare_contract_modules(&v1, &v2, &SorarkConfig::default());
@@ -195,6 +198,7 @@ mod tests {
             return_type: TypeRef::Void,
             file: Some("v1/lib.rs".to_string()),
             line: Some(10),
+            requires_auth: None,
         });
         v1.events.push(EventSpec {
             name: "TransferEvent".to_string(),
@@ -236,6 +240,7 @@ mod tests {
             return_type: TypeRef::Void,
             file: Some("v2/lib.rs".to_string()),
             line: Some(10),
+            requires_auth: None,
         });
         v2.events.push(EventSpec {
             name: "TransferEvent".to_string(),

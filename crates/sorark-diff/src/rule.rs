@@ -1,8 +1,9 @@
 //! Core [`DiffRule`] trait and default rule registry for `sorark-diff`.
 
 use crate::rules::{
-    ConstructorMigrationDiffRule, EnumAndUnionLayoutDiffRule, ErrorEnumDiffRule,
-    EventSchemaDiffRule, FunctionAbiDiffRule, ProtocolVersionDiffRule, StructLayoutDiffRule,
+    AuthRegressionDiffRule, ConstructorMigrationDiffRule, EnumAndUnionLayoutDiffRule,
+    ErrorEnumDiffRule, EventSchemaDiffRule, FunctionAbiDiffRule, ProtocolVersionDiffRule,
+    StructLayoutDiffRule,
 };
 use sorark_ir::{ContractModule, Diagnostic, RuleCategory, Severity, SorarkConfig};
 
@@ -41,5 +42,6 @@ pub fn default_diff_rules() -> Vec<Box<dyn DiffRule>> {
         Box::new(ProtocolVersionDiffRule),
         Box::new(EventSchemaDiffRule),
         Box::new(ConstructorMigrationDiffRule),
+        Box::new(AuthRegressionDiffRule),
     ]
 }

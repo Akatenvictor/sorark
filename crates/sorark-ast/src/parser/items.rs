@@ -226,11 +226,6 @@ pub fn parse_impl_block(
         if let ImplItem::Fn(method) = item {
             let is_pub = matches!(method.vis, Visibility::Public(_)) || imp.trait_.is_some();
             let is_entrypoint = is_contractimpl && is_pub;
-            if is_entrypoint {
-                module
-                    .functions
-                    .push(extract_function_spec(file_label, method));
-            }
             let parsed = analyze_impl_fn(
                 file_label,
                 source_lines,
@@ -239,6 +234,11 @@ pub fn parse_impl_block(
                 is_pub,
                 constants,
             );
+            if is_entrypoint {
+                let mut spec = extract_function_spec(file_label, method);
+                spec.requires_auth = Some(parsed.has_direct_require_auth);
+                module.functions.push(spec);
+            }
             functions.push(parsed);
         }
     }
@@ -256,6 +256,7 @@ fn extract_function_spec(file_label: &str, method: &ImplItemFn) -> FunctionSpec 
         return_type,
         file: Some(file_label.to_string()),
         line: Some(method.sig.ident.span().start().line),
+        requires_auth: None,
     }
 }
 

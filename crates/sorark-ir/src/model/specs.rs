@@ -135,6 +135,10 @@ pub struct FunctionSpec {
     pub return_type: TypeRef,
     pub file: Option<String>,
     pub line: Option<usize>,
+    /// Whether Rust source analysis found a direct or helper `require_auth` guard.
+    /// `None` means the function came from a WASM ABI without source auth information.
+    #[serde(default)]
+    pub requires_auth: Option<bool>,
 }
 
 /// Parameter (topic or data payload field) of a Soroban contract event (`ScSpecEventParamV0`).

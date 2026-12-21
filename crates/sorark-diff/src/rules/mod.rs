@@ -1,5 +1,6 @@
 //! Soroban storage-layout, constructor, event, and ABI upgrade compatibility rules.
 
+mod auth_regression;
 mod constructor_migration;
 mod enum_union;
 mod error_enum;
@@ -8,6 +9,7 @@ mod function_abi;
 mod protocol;
 mod struct_layout;
 
+pub use auth_regression::AuthRegressionDiffRule;
 pub use constructor_migration::ConstructorMigrationDiffRule;
 pub use enum_union::EnumAndUnionLayoutDiffRule;
 pub use error_enum::ErrorEnumDiffRule;

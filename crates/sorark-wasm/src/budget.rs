@@ -22,6 +22,24 @@ pub(crate) fn evaluate_wasm_diagnostics(
     if config.is_rule_enabled("ARK-WASM-003") {
         check_wasm_float_instructions(path_label, metrics, &mut out);
     }
+    if config.is_rule_enabled("ARK-WASM-004") && !metrics.panic_string_matches.is_empty() {
+        out.push(
+            Diagnostic::builder(
+                "ARK-WASM-004",
+                "Unstripped Rust Panic/Debug Strings in WASM",
+                RuleCategory::ResourceBudget,
+                Severity::Warning,
+            )
+            .confidence(Confidence::High)
+            .message(format!(
+                "WASM `{path_label}` contains Rust panic/debug markers: {}.",
+                metrics.panic_string_matches.join(", ")
+            ))
+            .help("Use [profile.release] opt-level = \"z\", lto = true, and strip = \"symbols\".")
+            .span(SourceSpan::new(path_label, 1, 1))
+            .build(),
+        );
+    }
     config.apply_severity_overrides(&mut out);
     out
 }

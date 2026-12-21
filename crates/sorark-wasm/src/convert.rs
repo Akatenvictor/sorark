@@ -64,6 +64,7 @@ fn convert_spec_event(path_label: &str, ev: &ScSpecEventV0) -> EventSpec {
         params,
         file: Some(path_label.to_string()),
         line: None,
+        requires_auth: None,
     }
 }
 
