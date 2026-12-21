@@ -88,7 +88,13 @@ sorark/
 │       └── src/
 │           ├── cli.rs              # Clap CLI definition (lint, diff, inspect, rules, init)
 │           ├── commands.rs         # Subcommand execution handlers & exit-code logic
+│           ├── rpc.rs              # On-chain Soroban RPC client (`diff --old-contract --network`)
 │           └── format/             # Output formatters (text, json, sarif v2.1.0, markdown, inspect)
+├── sorark-lsp/                     # Language Server (`sorark-lsp`) over stdio for editors
+│   └── src/
+│       ├── main.rs                 # Content-Length framed JSON-RPC stdio server loop
+│       ├── backend.rs              # initialize / didOpen / didChange / didSave dispatch
+│       └── convert.rs              # sorark_ir::Diagnostic -> LSP diagnostic conversion + tests
 └── examples/                       # Real #![no_std] Soroban smart contracts (soroban-sdk v22)
     ├── vulnerable-vault/           # Deliberately exhibits storage bombs, missing TTL & open upgrade
     ├── upgrade-v1/                 # Production-safe baseline vault (passes --deny-warnings)
@@ -129,6 +135,12 @@ cargo run -p sorark-cli -- --deny-warnings lint examples/upgrade-v1
 
 # 5. Diff v1 against the broken v2 upgrade candidate (.rs or .wasm interchangeably)
 cargo run -p sorark-cli -- diff --old examples/upgrade-v1 --new examples/upgrade-v2-broken
+
+# 5b. Diff a local v2 candidate directly against the live on-chain bytecode
+cargo run -p sorark-cli -- diff --old-contract CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA --network testnet --new examples/upgrade-v2-broken
+
+# 5c. Start the editor Language Server over stdio (VS Code, Neovim, Zed, Helix)
+cargo run -p sorark-lsp
 
 # 6. Export findings in GitHub Code Scanning SARIF v2.1.0 or PR Markdown format
 cargo run -p sorark-cli -- lint examples/vulnerable-vault --format sarif
@@ -179,6 +191,11 @@ error[ARK-UPG-001]: Unprotected Contract WASM Upgrade (`update_current_contract_
 
 ### 2. Upgrade Compatibility Diff (`sorark diff --old v1 --new v2`)
 
+Pass `--old-contract <C...> --network testnet|mainnet|futurenet [--rpc-url <URL>]` instead of
+`--old` to fetch the exact `.wasm` bytes currently deployed on-chain (via Soroban RPC
+`getLedgerEntries` over the `LedgerKey::ContractData` / `LedgerKey::ContractCode` entries) and
+diff them against a local `--new` candidate without manually downloading the live binary first.
+
 ```text
 $ sorark diff --old examples/upgrade-v1 --new examples/upgrade-v2-broken
 
@@ -220,7 +237,7 @@ Global Options:
 | **`lint`** | `sorark lint [PATH] [--format <FMT>] [--rule <ID>] [--min-severity <SEV>] [--sep41] [--suggest-patch]` | Analyzes a Soroban Rust directory, `.rs` file, or compiled `.wasm` binary for storage-tier, TTL, resource-budget, SEP-41 conformance, and upgrade-auth hazards. |
 | **`diff`** | `sorark diff (--old <V1> --new <V2> \| --old-rev <REF> --new-rev <REF>) [--format <FMT>] [--min-severity <SEV>]` | Compares `v1` and `v2` contracts (Rust source directories, git revisions, or `.wasm` binaries) for `ScVal` storage layout corruption, event schema changes, and ABI breakages. |
 | **`inspect`** | `sorark inspect <WASM> [--format <FMT>]` | Decodes a `.wasm` binary's SEP-0048 `contractspecv0`, `contractenvmetav0`, and `contractmetav0` XDR sections and checks the 64 KiB ledger byte budget. |
-| **`rules`** | `sorark rules [--explain <RULE_ID>] [--format <FMT>]` | Lists all 20 built-in analysis rules, categories, default severities, and remediations, or explains a specific rule with vulnerable vs. fixed code examples. |
+| **`rules`** | `sorark rules [--explain <RULE_ID>] [--format <FMT>]` | Lists all built-in analysis rules, categories, default severities, and remediations, or explains a specific rule with vulnerable vs. fixed code examples. |
 | **`init`** | `sorark init [--output <PATH>] [--force]` | Generates a documented `sorark.toml` configuration file in the project root. |
 
 ### Deterministic CI Exit Codes
@@ -247,7 +264,8 @@ Global Options:
 | **`ARK-UPG-003`** | `upgrade-auth` | **Warning** | `sorark-diff` | `v2` adds or modifies `__constructor` parameters relative to `v1` without exposing a `migrate` entrypoint. |
 | **`ARK-WASM-001`** | `resource-budget` | **Warning / Error** | `sorark-wasm` | Compiled `.wasm` binary exceeds ledger byte budget (48 KiB warning / 64 KiB error) or lacks SEP-0048 `contractspecv0` / `contractenvmetav0` sections. |
 | **`ARK-WASM-002`** | `resource-budget` | **Warning** | `sorark-wasm` | Compiled `.wasm` binary requests excessive initial linear memory pages (> 16 pages / 1 MiB) or exports > 64 symbols. |
-| **`ARK-SEP-041`** | `abi-compatibility` | **Error** | `sorark-ir` | Contract fails to implement one or more required Stellar SEP-41 `TokenInterface` entrypoints (`--sep41`). |
+| **`ARK-SEP-041`** | `abi-compatibility` | **Error / Warning** | `sorark-ir` | Contract fails to implement one or more required Stellar SEP-41 `TokenInterface` entrypoints (`--sep41`), or warns when the standard `transfer` / `approve` / `burn` token events are missing. |
+| **`ARK-AUTH-003`** | `upgrade-auth` | **Error** | `sorark-ast` | Soroban Custom Account `__check_auth` takes a non-conformant parameter list (must be exactly `signature_payload`, `signatures`, `auth_contexts`) or omits cryptographic signature verification (`ed25519_verify`, `secp256r1_verify`, `secp256k1_recover`, BLS12-381), enabling full account takeover. |
 | **`ARK-DIFF-001`** | `storage-compatibility` | **Error** | `sorark-diff` | Incompatible `#[contracttype]` struct (`ScMap`) field removal/rename/type change or positional tuple struct (`ScVec`) mutation between `v1` and `v2`. |
 | **`ARK-DIFF-002`** | `storage-compatibility` | **Error** | `sorark-diff` | Incompatible `#[contracttype]` enum (`ScSpecUdtEnumV0`) discriminant shift or tagged union (`ScSpecUdtUnionV0`) `DataKey` payload mutation. |
 | **`ARK-DIFF-003`** | `abi-compatibility` | **Warning** | `sorark-diff` | Breaking public contract entrypoint signature change (removed function, altered parameter types, or changed return type). |
