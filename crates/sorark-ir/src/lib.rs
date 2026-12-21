@@ -20,7 +20,7 @@ pub use model::{
     ContractModule, EnumSpec, EnumVariantSpec, ErrorEnumSpec, EventParamSpec, EventSpec,
     FootprintEstimator, FunctionParamSpec, FunctionSpec, SourceOrigin, StorageTier,
     StructFieldSpec, StructSpec, TupleStructSpec, TypeRef, UnionCaseSpec, UnionSpec,
-    check_sep41_conformance, estimate_sc_symbol_xdr_bytes,
+    check_sep40_conformance, check_sep41_conformance, estimate_sc_symbol_xdr_bytes,
 };
 
 #[cfg(test)]
@@ -120,7 +120,7 @@ mod tests {
             Severity::Error
         );
         assert!(find_rule_descriptor("ARK-STOR-005").is_some());
-        assert_eq!(builtin_rule_catalog().len(), 28);
+        assert_eq!(builtin_rule_catalog().len(), 31);
     }
 
     #[test]
@@ -179,6 +179,7 @@ mod tests {
             return_type: TypeRef::U64,
             file: Some("src/lib.rs".to_string()),
             line: Some(15),
+            requires_auth: None,
         });
 
         let diags = check_sep41_conformance(&module, &SorarkConfig::default());
@@ -209,6 +210,7 @@ mod tests {
                 return_type: TypeRef::Void,
                 file: None,
                 line: None,
+                requires_auth: None,
             });
         }
 
@@ -237,6 +239,7 @@ mod tests {
                 return_type: TypeRef::Void,
                 file: None,
                 line: None,
+                requires_auth: None,
             });
         }
         // Add the three required events via contractevent structs.

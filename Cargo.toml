@@ -13,6 +13,7 @@ exclude = [
     "examples/upgrade-v1",
     "examples/upgrade-v2-broken",
     "examples/sep41-token",
+    "examples/sep40-oracle",
 ]
 
 [workspace.package]

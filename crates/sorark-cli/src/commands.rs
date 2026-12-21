@@ -11,7 +11,7 @@ use sorark_ast::scan_rust_path;
 use sorark_diff::compare_contract_modules;
 use sorark_ir::{
     ContractModule, Diagnostic, Severity, SorarkConfig, builtin_rule_catalog,
-    check_sep41_conformance, find_rule_descriptor,
+    check_sep40_conformance, check_sep41_conformance, find_rule_descriptor,
 };
 use sorark_wasm::{inspect_wasm_bytes, inspect_wasm_file};
 use std::fmt::Write as _;
@@ -25,6 +25,7 @@ struct LintOptions<'a> {
     rule_filter: Option<&'a str>,
     min_severity: Option<Severity>,
     verify_sep41: bool,
+    verify_sep40: bool,
     suggest_patch: bool,
     extra_excludes: &'a [String],
 }
@@ -69,6 +70,7 @@ pub fn execute(cli: Cli) -> Result<ExitCode> {
             rule,
             min_severity,
             sep41,
+            sep40,
             suggest_patch,
             exclude,
         } => run_lint(
@@ -78,6 +80,7 @@ pub fn execute(cli: Cli) -> Result<ExitCode> {
                 rule_filter: rule.as_deref(),
                 min_severity,
                 verify_sep41: sep41,
+                verify_sep40: sep40,
                 suggest_patch,
                 extra_excludes: &exclude,
             },
@@ -145,6 +148,9 @@ fn run_lint(
 
     if opts.verify_sep41 {
         diagnostics.extend(check_sep41_conformance(&module, &effective_config));
+    }
+    if opts.verify_sep40 {
+        diagnostics.extend(check_sep40_conformance(&module, &effective_config));
     }
 
     if let Some(filter) = opts.rule_filter {

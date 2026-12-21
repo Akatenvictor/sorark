@@ -19,7 +19,7 @@ pub struct RuleDescriptor {
 /// Complete catalog of built-in SORARK rules across AST, WASM, SEP-41, and Upgrade Diff engines.
 #[must_use]
 pub fn builtin_rule_catalog() -> Vec<RuleDescriptor> {
-    let mut rules = Vec::with_capacity(28);
+    let mut rules = Vec::with_capacity(31);
     rules.extend(ast_rule_descriptors());
     rules.extend(wasm_rule_descriptors());
     rules.extend(diff_rule_descriptors());
@@ -270,7 +270,7 @@ pub enum DataKey {
 }
 
 /// Descriptors for compiled WebAssembly binary resource and SEP-0048/SEP-0041 checks (`ARK-WASM-*`, `ARK-SEP-*`).
-fn wasm_rule_descriptors() -> [RuleDescriptor; 4] {
+fn wasm_rule_descriptors() -> [RuleDescriptor; 6] {
     [
         RuleDescriptor {
             id: "ARK-WASM-001",
@@ -328,11 +328,31 @@ pub fn balance(env: Env, id: Address) -> u64"#,
     env.storage().persistent().get(&DataKey::Balance(id)).unwrap_or(0)
 }"#,
         },
+        RuleDescriptor {
+            id: "ARK-WASM-004",
+            title: "Unstripped Rust Panic/Debug Strings in WASM",
+            category: RuleCategory::ResourceBudget,
+            default_severity: Severity::Warning,
+            description: "Detects Rust panic and source-path strings left in WASM data segments.",
+            remediation: "Set opt-level = \"z\", lto = true, and strip = \"symbols\" in [profile.release].",
+            bad_example: "core::panicking",
+            good_example: "strip = \"symbols\"",
+        },
+        RuleDescriptor {
+            id: "ARK-SEP-040",
+            title: "Missing or Non-Conformant SEP-40 Price Feed Entrypoint",
+            category: RuleCategory::AbiCompatibility,
+            default_severity: Severity::Error,
+            description: "Verifies the SEP-0040 price feed oracle interface.",
+            remediation: "Implement base, assets, decimals, resolution, price, and lastprice with the SEP-0040 signatures.",
+            bad_example: "pub fn price(env: Env, asset: Asset) -> i128",
+            good_example: "pub fn price(env: Env, asset: Asset) -> (i128, u64)",
+        },
     ]
 }
 
-/// Descriptors for the 10 upgrade storage-layout, constructor, event, cross-call ordering, panic-site, and arithmetic compatibility rules (`ARK-DIFF-*`, `ARK-UPG-003`, `ARK-XCALL-*`, `ARK-PANIC-*`, `ARK-ARITH-*`).
-fn diff_rule_descriptors() -> [RuleDescriptor; 10] {
+/// Descriptors for the 11 upgrade storage-layout, constructor, event, cross-call ordering, panic-site, arithmetic, and auth-regression compatibility rules (`ARK-DIFF-*`, `ARK-UPG-003`, `ARK-XCALL-*`, `ARK-PANIC-*`, `ARK-ARITH-*`).
+fn diff_rule_descriptors() -> [RuleDescriptor; 11] {
     [
         RuleDescriptor {
             id: "ARK-DIFF-001",
@@ -439,6 +459,16 @@ pub struct DepositEvent {
     pub user: Address,
     pub amount: i128,
 }"#,
+        },
+        RuleDescriptor {
+            id: "ARK-DIFF-007",
+            title: "Authorization Regression",
+            category: RuleCategory::UpgradeAuth,
+            default_severity: Severity::Error,
+            description: "Detects an existing entrypoint losing its require_auth guard during an upgrade.",
+            remediation: "Restore direct or helper require_auth before privileged state changes.",
+            bad_example: "v1: admin.require_auth(); v2: removed",
+            good_example: "admin.require_auth(); privileged_operation();",
         },
         RuleDescriptor {
             id: "ARK-UPG-003",

@@ -277,12 +277,14 @@ Global Options:
 | **`ARK-WASM-001`** | `resource-budget` | **Warning / Error** | `sorark-wasm` | Compiled `.wasm` binary exceeds ledger byte budget (48 KiB warning / 64 KiB error) or lacks SEP-0048 `contractspecv0` / `contractenvmetav0` sections. |
 | **`ARK-WASM-002`** | `resource-budget` | **Warning** | `sorark-wasm` | Compiled `.wasm` binary requests excessive initial linear memory pages (> 16 pages / 1 MiB) or exports > 64 symbols. |
 | **`ARK-WASM-003`** | `resource-budget` | **Warning** | `sorark-wasm` | IEEE-754 floating-point (`f32`/`f64`) instructions detected in compiled Soroban WASM code sections, introducing precision rounding bugs. |
+| **`ARK-WASM-004`** | `resource-budget` | **Warning** | `sorark-wasm` | Rust panic and source-path strings left in compiled `.wasm` data segments; strip symbols and optimize the release profile. |
 | **`ARK-CRYPTO-001`** | `storage-safety` | **Warning** | `sorark-ast` | Randomness derived from `env.ledger().timestamp()` or `env.ledger().sequence()` modulo arithmetic, which is predictable and validator-manipulable. |
 | **`ARK-EVT-001`** | `upgrade-auth` | **Info** | `sorark-ast` | Public privileged entrypoint (`upgrade`, `set_admin`, `transfer_admin`, `pause`, `unpause`, `set_owner`) mutates storage or upgrades WASM without publishing a contract event. |
 | **`ARK-XCALL-001`** | `storage-safety` | **Warning** | `sorark-ast` | Storage `set`/`update`/`remove` executed after an external contract call (`env.invoke_contract` or a `*Client` method) in the same function (CEI violation). |
 | **`ARK-PANIC-001`** | `storage-safety` | **Info** | `sorark-ast` | `.unwrap()` / `.expect()` chained on `env.storage().<tier>().get(...)` in a public entrypoint; a missing or archived key traps the invocation. |
 | **`ARK-ARITH-001`** | `storage-safety` | **Info** | `sorark-ast` | Unchecked `+`, `-`, `*` (or compound assignment) on `i128` / `u128` locals in public entrypoints; overflow traps with partially applied state. |
 | **`ARK-SEP-041`** | `abi-compatibility` | **Error / Warning** | `sorark-ir` | Contract fails to implement one or more required Stellar SEP-41 `TokenInterface` entrypoints (`--sep41`), or warns when the standard `transfer` / `approve` / `burn` token events are missing. |
+| **`ARK-SEP-040`** | `abi-compatibility` | **Error** | `sorark-ir` | Contract fails to implement the SEP-0040 price feed oracle interface (`base`, `assets`, `decimals`, `resolution`, `price`, `lastprice`) with conformant signatures (`--sep40`). |
 | **`ARK-AUTH-003`** | `upgrade-auth` | **Error** | `sorark-ast` | Soroban Custom Account `__check_auth` takes a non-conformant parameter list (must be exactly `signature_payload`, `signatures`, `auth_contexts`) or omits cryptographic signature verification (`ed25519_verify`, `secp256r1_verify`, `secp256k1_recover`, BLS12-381), enabling full account takeover. |
 | **`ARK-DIFF-001`** | `storage-compatibility` | **Error** | `sorark-diff` | Incompatible `#[contracttype]` struct (`ScMap`) field removal/rename/type change or positional tuple struct (`ScVec`) mutation between `v1` and `v2`. |
 | **`ARK-DIFF-002`** | `storage-compatibility` | **Error** | `sorark-diff` | Incompatible `#[contracttype]` enum (`ScSpecUdtEnumV0`) discriminant shift or tagged union (`ScSpecUdtUnionV0`) `DataKey` payload mutation. |
@@ -290,6 +292,7 @@ Global Options:
 | **`ARK-DIFF-004`** | `abi-compatibility` | **Warning** | `sorark-diff` | Mutated or removed `#[contracterror]` variant or shifted numeric error code (`ScSpecUdtErrorEnumV0`). |
 | **`ARK-DIFF-005`** | `abi-compatibility` | **Warning / Error** | `sorark-diff` | Soroban environment protocol version regression (`Error`) or advance (`Info`) in `contractenvmetav0` between `v1` and `v2` WASM builds. |
 | **`ARK-DIFF-006`** | `abi-compatibility` | **Warning** | `sorark-diff` | Breaking `#[contractevent]` / `ScSpecEventV0` schema mutation (removed event, changed prefix topics, or mutated topic/data fields). |
+| **`ARK-DIFF-007`** | `upgrade-auth` | **Error** | `sorark-diff` | An entrypoint that had a direct or helper `require_auth` guard in `v1` loses it in `v2`, enabling unauthorized privileged state changes. |
 
 ---
 
