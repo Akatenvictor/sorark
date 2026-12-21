@@ -21,7 +21,8 @@ pub use rules::{
     AstRule, CriticalStateInTempStorageRule, InvalidSymbolLiteralRule, InvalidTtlBoundsRule,
     LargeFixedStructFootprintRule, LoopStorageAccessRule, MissingExtendTtlRule,
     MissingUpgradeMechanismRule, RedundantHasBeforeGetRule, UnboundedInstanceStorageRule,
-    UnprotectedInitializeRule, UnprotectedWasmUpgradeRule, default_ast_rules,
+    UnprotectedInitializeRule, UnprotectedWasmUpgradeRule, WeakLedgerRandomnessRule,
+    default_ast_rules,
 };
 pub use rules::{
     StateMutationAfterExternalCallRule, StorageGetUnwrapRule, UncheckedFinancialArithmeticRule,
@@ -452,5 +453,47 @@ mod tests {
             !diags.iter().any(|d| d.rule_id == "ARK-INIT-001"),
             "Expected no ARK-INIT-001 for protected initialize with helper function check, got: {diags:#?}"
         );
+    }
+
+    #[test]
+    fn detects_weak_ledger_randomness_and_ignores_deadline_checks() {
+        let src = r#"
+            use soroban_sdk::{contract, contractimpl, Env};
+
+            #[contract]
+            pub struct Lottery;
+
+            #[contractimpl]
+            impl Lottery {
+                pub fn pick_winner(env: Env, count: u64) -> u64 {
+                    env.ledger().timestamp() % count
+                }
+
+                pub fn roll_via_local(env: Env, sides: u32) -> u32 {
+                    let seq = env.ledger().sequence();
+                    seq % sides
+                }
+
+                pub fn is_open(env: Env, deadline: u64, exp: u32) -> bool {
+                    env.ledger().timestamp() < deadline && exp > env.ledger().sequence()
+                }
+
+                pub fn suppressed(env: Env, n: u64) -> u64 {
+                    // sorark-ignore: ARK-CRYPTO-001
+                    env.ledger().timestamp() % n
+                }
+            }
+        "#;
+
+        let ctx = parse_single_source("lottery", "src/lib.rs", src).unwrap();
+        let diags = run_rules_on_context(&ctx, &SorarkConfig::default());
+        let crypto_diags: Vec<_> = diags
+            .iter()
+            .filter(|d| d.rule_id == "ARK-CRYPTO-001")
+            .collect();
+
+        assert_eq!(crypto_diags.len(), 2);
+        assert!(crypto_diags.iter().any(|d| d.message.contains("pick_winner")));
+        assert!(crypto_diags.iter().any(|d| d.message.contains("roll_via_local")));
     }
 }

@@ -14,6 +14,7 @@
 
 mod invalid_ttl_bounds;
 mod loop_storage;
+mod missing_privileged_event;
 mod missing_ttl;
 mod missing_upgrade;
 mod redundant_has;
@@ -25,9 +26,11 @@ mod storage_unwrap;
 mod unbounded_instance;
 mod unprotected_init;
 mod unprotected_upgrade;
+mod weak_randomness;
 
 pub use invalid_ttl_bounds::InvalidTtlBoundsRule;
 pub use loop_storage::LoopStorageAccessRule;
+pub use missing_privileged_event::MissingPrivilegedEventRule;
 pub use missing_ttl::MissingExtendTtlRule;
 pub use missing_upgrade::MissingUpgradeMechanismRule;
 pub use redundant_has::RedundantHasBeforeGetRule;
@@ -39,6 +42,7 @@ pub use storage_unwrap::StorageGetUnwrapRule;
 pub use unbounded_instance::UnboundedInstanceStorageRule;
 pub use unprotected_init::UnprotectedInitializeRule;
 pub use unprotected_upgrade::UnprotectedWasmUpgradeRule;
+pub use weak_randomness::WeakLedgerRandomnessRule;
 
 use crate::parser::AstAnalysisContext;
 use sorark_ir::{Diagnostic, RuleCategory, Severity, SorarkConfig};
@@ -75,5 +79,7 @@ pub fn default_ast_rules() -> Vec<Box<dyn AstRule>> {
         Box::new(MissingUpgradeMechanismRule),
         Box::new(LargeFixedStructFootprintRule),
         Box::new(UnprotectedInitializeRule),
+        Box::new(WeakLedgerRandomnessRule),
+        Box::new(MissingPrivilegedEventRule),
     ]
 }
