@@ -8,8 +8,8 @@ use crate::metrics::WasmMetrics;
 use std::io::Cursor;
 use stellar_xdr::{Limited, Limits, ReadXdr, ScEnvMetaEntry, ScMetaEntry, ScSpecEntry};
 use wasmparser::{
-    CustomSectionReader, ExportSectionReader, ExternalKind, FunctionBody, ImportSectionReader,
-    MemorySectionReader, Operator, Parser, Payload,
+    CustomSectionReader, DataSectionReader, ExportSectionReader, ExternalKind, FunctionBody,
+    ImportSectionReader, MemorySectionReader, Operator, Parser, Payload,
 };
 
 /// Walks all WebAssembly sections in `bytes`, populating `metrics` and returning
@@ -32,7 +32,23 @@ pub(crate) fn parse_wasm_sections(
             Payload::ExportSection(reader) => record_exports(path_label, reader, metrics)?,
             Payload::MemorySection(reader) => record_memory(path_label, reader, metrics)?,
             Payload::CodeSectionEntry(body) => record_code_body(path_label, body, metrics)?,
+            Payload::DataSection(reader) => record_data_section(path_label, reader, metrics)?,
             Payload::CustomSection(section) => {
+                for marker in [
+                    "core::panicking",
+                    "called Option::unwrap()",
+                    ".cargo/registry",
+                    "src/",
+                ] {
+                    if section
+                        .data()
+                        .windows(marker.len())
+                        .any(|w| w == marker.as_bytes())
+                        && !metrics.panic_string_matches.iter().any(|m| m == marker)
+                    {
+                        metrics.panic_string_matches.push(marker.to_string());
+                    }
+                }
                 decode_custom_section(path_label, &section, metrics, &mut spec_entries)?;
             }
             _ => {}
@@ -40,6 +56,35 @@ pub(crate) fn parse_wasm_sections(
     }
 
     Ok(spec_entries)
+}
+
+fn record_data_section(
+    path_label: &str,
+    reader: DataSectionReader<'_>,
+    metrics: &mut WasmMetrics,
+) -> Result<(), WasmEngineError> {
+    for segment in reader {
+        let segment = segment.map_err(|err| WasmEngineError::WasmParse {
+            path: path_label.to_string(),
+            message: err.to_string(),
+        })?;
+        for marker in [
+            "core::panicking",
+            "called Option::unwrap()",
+            ".cargo/registry",
+            "src/",
+        ] {
+            if segment
+                .data
+                .windows(marker.len())
+                .any(|w| w == marker.as_bytes())
+                && !metrics.panic_string_matches.iter().any(|m| m == marker)
+            {
+                metrics.panic_string_matches.push(marker.to_string());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Counts host imports declared in the WebAssembly Import section.
