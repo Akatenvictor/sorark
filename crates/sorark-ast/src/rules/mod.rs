@@ -11,7 +11,9 @@
 //! - [`UnprotectedWasmUpgradeRule`] (`ARK-UPG-001`)
 //! - [`MissingUpgradeMechanismRule`] (`ARK-UPG-002`)
 //! - [`UnprotectedInitializeRule`] (`ARK-INIT-001`)
+//! - [`CustomAccountCheckAuthRule`] (`ARK-AUTH-003`)
 
+mod custom_account_auth;
 mod invalid_ttl_bounds;
 mod loop_storage;
 mod missing_ttl;
@@ -26,6 +28,7 @@ mod unbounded_instance;
 mod unprotected_init;
 mod unprotected_upgrade;
 
+pub use custom_account_auth::CustomAccountCheckAuthRule;
 pub use invalid_ttl_bounds::InvalidTtlBoundsRule;
 pub use loop_storage::LoopStorageAccessRule;
 pub use missing_ttl::MissingExtendTtlRule;
@@ -75,5 +78,6 @@ pub fn default_ast_rules() -> Vec<Box<dyn AstRule>> {
         Box::new(MissingUpgradeMechanismRule),
         Box::new(LargeFixedStructFootprintRule),
         Box::new(UnprotectedInitializeRule),
+        Box::new(CustomAccountCheckAuthRule),
     ]
 }
