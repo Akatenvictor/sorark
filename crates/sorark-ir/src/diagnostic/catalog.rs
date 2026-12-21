@@ -19,7 +19,7 @@ pub struct RuleDescriptor {
 /// Complete catalog of built-in SORARK rules across AST, WASM, SEP-41, and Upgrade Diff engines.
 #[must_use]
 pub fn builtin_rule_catalog() -> Vec<RuleDescriptor> {
-    let mut rules = Vec::with_capacity(21);
+    let mut rules = Vec::with_capacity(28);
     rules.extend(ast_rule_descriptors());
     rules.extend(wasm_rule_descriptors());
     rules.extend(diff_rule_descriptors());
@@ -34,8 +34,8 @@ pub fn find_rule_descriptor(rule_id: &str) -> Option<RuleDescriptor> {
         .find(|r| r.id.eq_ignore_ascii_case(rule_id.trim()))
 }
 
-/// Descriptors for the Pass-2 Rust AST static analysis rules (`ARK-STOR-*`, `ARK-UPG-*`, `ARK-FOOT-*`, `ARK-INIT-001`, `ARK-AUTH-003`).
-fn ast_rule_descriptors() -> [RuleDescriptor; 12] {
+/// Descriptors for the Pass-2 Rust AST static analysis rules (`ARK-STOR-*`, `ARK-UPG-*`, `ARK-FOOT-*`, `ARK-INIT-001`, `ARK-AUTH-003`, `ARK-CRYPTO-*`, `ARK-EVT-*`).
+fn ast_rule_descriptors() -> [RuleDescriptor; 14] {
     [
         RuleDescriptor {
             id: "ARK-STOR-001",
@@ -220,6 +220,35 @@ pub enum DataKey {
 }"#,
         },
         RuleDescriptor {
+            id: "ARK-CRYPTO-001",
+            title: "Predictable Randomness from Ledger Timestamp or Sequence",
+            category: RuleCategory::StorageSafety,
+            default_severity: Severity::Warning,
+            description: "Detects env.ledger().timestamp() or env.ledger().sequence() used in modulo (%) operations to derive randomness, which is predictable and validator-manipulable.",
+            remediation: "Use Soroban's host PRNG (env.prng()) or a commit-reveal scheme instead of ledger timestamp/sequence modulo arithmetic.",
+            bad_example: r#"pub fn pick_winner(env: Env, count: u64) -> u64 {
+    env.ledger().timestamp() % count
+}"#,
+            good_example: r#"pub fn pick_winner(env: Env, count: u64) -> u64 {
+    env.prng().gen_range(0..count)
+}"#,
+        },
+        RuleDescriptor {
+            id: "ARK-EVT-001",
+            title: "Missing Contract Event on Privileged State Transition",
+            category: RuleCategory::UpgradeAuth,
+            default_severity: Severity::Info,
+            description: "Detects public privileged entrypoints (upgrade, set_admin, transfer_admin, pause, unpause, set_owner) that mutate storage or upgrade WASM without publishing a contract event.",
+            remediation: "Publish an event via env.events().publish(...) or #[contractevent] .publish(&env).",
+            bad_example: r#"pub fn set_admin(env: Env, new_admin: Address) {
+    env.storage().instance().set(&DataKey::Admin, &new_admin);
+}"#,
+            good_example: r#"pub fn set_admin(env: Env, new_admin: Address) {
+    env.storage().instance().set(&DataKey::Admin, &new_admin);
+    env.events().publish((symbol_short!("admin"),), new_admin);
+}"#,
+        },
+        RuleDescriptor {
             id: "ARK-AUTH-003",
             title: "Unsafe or Non-Conformant Soroban Custom Account __check_auth",
             category: RuleCategory::UpgradeAuth,
@@ -241,7 +270,7 @@ pub enum DataKey {
 }
 
 /// Descriptors for compiled WebAssembly binary resource and SEP-0048/SEP-0041 checks (`ARK-WASM-*`, `ARK-SEP-*`).
-fn wasm_rule_descriptors() -> [RuleDescriptor; 3] {
+fn wasm_rule_descriptors() -> [RuleDescriptor; 4] {
     [
         RuleDescriptor {
             id: "ARK-WASM-001",
@@ -273,6 +302,20 @@ static SCRATCH_BUFFER: [u8; 2_097_152] = [0; 2_097_152];"#,
 let buf = Bytes::new(&env);"#,
         },
         RuleDescriptor {
+            id: "ARK-WASM-003",
+            title: "Floating-Point Instructions in Compiled Soroban WASM",
+            category: RuleCategory::ResourceBudget,
+            default_severity: Severity::Warning,
+            description: "Detects IEEE-754 floating-point (`f32`/`f64`) instructions in compiled Soroban WASM code sections, which introduce precision rounding bugs and unnecessary VM cost.",
+            remediation: "Use deterministic fixed-point integer math (`i128`, `u128`, `I256`, `U256`) instead of `f32`/`f64`.",
+            bad_example: r#"pub fn fee(amount: f64, bps: f64) -> f64 {
+    amount * (bps / 10_000.0)
+}"#,
+            good_example: r#"pub fn fee(amount: i128, bps: i128) -> i128 {
+    (amount * bps) / 10_000
+}"#,
+        },
+        RuleDescriptor {
             id: "ARK-SEP-041",
             title: "Missing or Non-Conformant SEP-41 Token Interface Entrypoint or Event",
             category: RuleCategory::AbiCompatibility,
@@ -288,8 +331,8 @@ pub fn balance(env: Env, id: Address) -> u64"#,
     ]
 }
 
-/// Descriptors for the 7 upgrade storage-layout, constructor, event, and ABI compatibility rules (`ARK-DIFF-*`, `ARK-UPG-003`).
-fn diff_rule_descriptors() -> [RuleDescriptor; 7] {
+/// Descriptors for the 10 upgrade storage-layout, constructor, event, cross-call ordering, panic-site, and arithmetic compatibility rules (`ARK-DIFF-*`, `ARK-UPG-003`, `ARK-XCALL-*`, `ARK-PANIC-*`, `ARK-ARITH-*`).
+fn diff_rule_descriptors() -> [RuleDescriptor; 10] {
     [
         RuleDescriptor {
             id: "ARK-DIFF-001",

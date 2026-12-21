@@ -32,6 +32,8 @@ pub struct WasmMetrics {
     pub rs_soroban_env_version: Option<String>,
     /// Rust compiler version extracted from `contractmetav0` (`rsver`).
     pub rustc_version: Option<String>,
+    /// Number of IEEE-754 floating-point (`f32`/`f64`) instructions found in code sections.
+    pub float_instruction_count: usize,
 }
 
 impl WasmMetrics {
@@ -52,6 +54,7 @@ impl WasmMetrics {
             pre_release_version: None,
             rs_soroban_env_version: None,
             rustc_version: None,
+            float_instruction_count: 0,
         }
     }
 }

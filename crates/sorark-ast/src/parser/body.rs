@@ -5,7 +5,7 @@
 use super::const_eval::{eval_u64_expr, expr_to_compact_string, pat_to_ident_string};
 use super::context::{
     ArithmeticSite, ParsedFunction, SiteRef, StorageOp, StorageOpKind, StorageUnwrapSite,
-    SymbolLiteralCall, WasmUpgradeCall,
+    SymbolLiteralCall, WasmUpgradeCall, WeakRandomnessSite,
 };
 use super::types::syn_type_to_typeref;
 use proc_macro2::Span;
@@ -37,6 +37,9 @@ pub(super) struct FnBodyAnalyzer<'a> {
     external_calls: Vec<SiteRef>,
     storage_unwraps: Vec<StorageUnwrapSite>,
     arithmetic_ops: Vec<ArithmeticSite>,
+    ledger_time_vars: HashMap<String, String>,
+    weak_randomness_sites: Vec<WeakRandomnessSite>,
+    has_event_publish: bool,
 }
 
 impl<'a> FnBodyAnalyzer<'a> {
@@ -57,6 +60,9 @@ impl<'a> FnBodyAnalyzer<'a> {
             external_calls: Vec::new(),
             storage_unwraps: Vec::new(),
             arithmetic_ops: Vec::new(),
+            ledger_time_vars: HashMap::new(),
+            weak_randomness_sites: Vec::new(),
+            has_event_publish: false,
         }
     }
 
@@ -65,6 +71,31 @@ impl<'a> FnBodyAnalyzer<'a> {
         let current = self.seq;
         self.seq += 1;
         current
+    }
+
+    /// Returns the ledger time method (`"timestamp"` or `"sequence"`) if `expr`
+    /// originates from `env.ledger().timestamp()` / `sequence()` or a local bound to one.
+    fn extract_ledger_time_source(&self, expr: &Expr) -> Option<String> {
+        match expr {
+            Expr::Paren(p) => self.extract_ledger_time_source(&p.expr),
+            Expr::Reference(r) => self.extract_ledger_time_source(&r.expr),
+            Expr::Cast(c) => self.extract_ledger_time_source(&c.expr),
+            Expr::Path(ep) if ep.path.segments.len() == 1 => {
+                let name = ep.path.segments[0].ident.to_string();
+                self.ledger_time_vars.get(&name).cloned()
+            }
+            Expr::MethodCall(mc) => {
+                let method = mc.method.to_string();
+                if (method == "timestamp" || method == "sequence")
+                    && let Expr::MethodCall(inner) = &*mc.receiver
+                    && inner.method == "ledger"
+                {
+                    return Some(method);
+                }
+                None
+            }
+            _ => None,
+        }
     }
 
     /// Returns the name of a 128-bit integer local used directly as an operand.
@@ -138,6 +169,8 @@ impl<'a> FnBodyAnalyzer<'a> {
             external_calls: self.external_calls,
             storage_unwraps: self.storage_unwraps,
             arithmetic_ops: self.arithmetic_ops,
+            weak_randomness_sites: self.weak_randomness_sites,
+            has_event_publish: self.has_event_publish,
         }
     }
 
@@ -161,20 +194,30 @@ impl<'a> FnBodyAnalyzer<'a> {
             Pat::Type(pat_ty) => {
                 if let Some(var_name) = pat_to_ident_string(&pat_ty.pat) {
                     self.local_var_types
-                        .insert(var_name, syn_type_to_typeref(&pat_ty.ty));
+                        .insert(var_name.clone(), syn_type_to_typeref(&pat_ty.ty));
+                    if let Some(init) = &local.init
+                        && let Some(src) = self.extract_ledger_time_source(&init.expr)
+                    {
+                        self.ledger_time_vars.insert(var_name, src);
+                    }
                 }
             }
             Pat::Ident(pat_ident) => {
+                let var_name = pat_ident.ident.to_string();
                 if let Some(init) = &local.init
                     && let Some(inferred) = self.infer_expr_type(&init.expr)
                 {
-                    self.local_var_types
-                        .insert(pat_ident.ident.to_string(), inferred);
+                    self.local_var_types.insert(var_name.clone(), inferred);
+                }
+                if let Some(init) = &local.init
+                    && let Some(src) = self.extract_ledger_time_source(&init.expr)
+                {
+                    self.ledger_time_vars.insert(var_name.clone(), src);
                 }
                 if let Some(init) = &local.init
                     && is_client_constructor(&init.expr)
                 {
-                    self.client_vars.insert(pat_ident.ident.to_string());
+                    self.client_vars.insert(var_name);
                 }
             }
             _ => {}
@@ -336,6 +379,21 @@ impl<'ast> Visit<'ast> for FnBodyAnalyzer<'_> {
 
     fn visit_expr_binary(&mut self, node: &'ast ExprBinary) {
         visit::visit_expr_binary(self, node);
+        if matches!(node.op, BinOp::Rem(_) | BinOp::RemAssign(_)) {
+            if let Some(source_method) = self
+                .extract_ledger_time_source(&node.left)
+                .or_else(|| self.extract_ledger_time_source(&node.right))
+            {
+                let (line, column, snippet) = self.line_snippet(node.op.span());
+                self.weak_randomness_sites.push(WeakRandomnessSite {
+                    line,
+                    column,
+                    snippet,
+                    source_method,
+                });
+            }
+            return;
+        }
         let operator = match &node.op {
             BinOp::Add(_) => "+",
             BinOp::Sub(_) => "-",
@@ -365,6 +423,9 @@ impl<'ast> Visit<'ast> for FnBodyAnalyzer<'_> {
         visit::visit_expr_method_call(self, node);
 
         let method_name = node.method.to_string();
+        if method_name == "publish" {
+            self.has_event_publish = true;
+        }
 
         if self.is_external_call(node) {
             let seq = self.next_seq();

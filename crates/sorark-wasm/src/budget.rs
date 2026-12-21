@@ -19,8 +19,39 @@ pub(crate) fn evaluate_wasm_diagnostics(
     if config.is_rule_enabled("ARK-WASM-002") {
         check_wasm_memory_and_exports(path_label, metrics, config, &mut out);
     }
+    if config.is_rule_enabled("ARK-WASM-003") {
+        check_wasm_float_instructions(path_label, metrics, &mut out);
+    }
     config.apply_severity_overrides(&mut out);
     out
+}
+
+/// Checks `ARK-WASM-003`: presence of non-deterministic IEEE-754 floating-point instructions.
+fn check_wasm_float_instructions(
+    path_label: &str,
+    metrics: &WasmMetrics,
+    out: &mut Vec<Diagnostic>,
+) {
+    if metrics.float_instruction_count > 0 {
+        out.push(
+            Diagnostic::builder(
+                "ARK-WASM-003",
+                "Floating-Point Instructions in Compiled Soroban WASM",
+                RuleCategory::ResourceBudget,
+                Severity::Warning,
+            )
+            .confidence(Confidence::High)
+            .message(format!(
+                "WASM binary `{path_label}` contains {} IEEE-754 floating-point (`f32`/`f64`) instruction(s).",
+                metrics.float_instruction_count
+            ))
+            .help(
+                "Replace floating-point arithmetic with deterministic fixed-point integer math (`i128`, `u128`, `I256`, `U256`).",
+            )
+            .span(SourceSpan::new(path_label, 1, 1))
+            .build(),
+        );
+    }
 }
 
 /// Checks `ARK-WASM-002`: excessive initial WASM linear memory pages or exported symbol count.

@@ -117,6 +117,18 @@ sorark --version
 
 *(Or build the latest `main` branch directly from GitHub: `cargo install --git https://github.com/sorark-labs/sorark sorark-cli`)*
 
+### Pre-Commit Hook
+
+Add to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/sorark-labs/sorark
+    rev: main
+    hooks:
+      - id: sorark-lint
+```
+
 ### Build & Run Against Bundled Soroban Contracts
 
 ```bash
@@ -235,7 +247,7 @@ Global Options:
 | Subcommand | Usage | Description |
 | :--- | :--- | :--- |
 | **`lint`** | `sorark lint [PATH] [--format <FMT>] [--rule <ID>] [--min-severity <SEV>] [--sep41] [--suggest-patch]` | Analyzes a Soroban Rust directory, `.rs` file, or compiled `.wasm` binary for storage-tier, TTL, resource-budget, SEP-41 conformance, and upgrade-auth hazards. |
-| **`diff`** | `sorark diff (--old <V1> --new <V2> \| --old-rev <REF> --new-rev <REF>) [--format <FMT>] [--min-severity <SEV>]` | Compares `v1` and `v2` contracts (Rust source directories, git revisions, or `.wasm` binaries) for `ScVal` storage layout corruption, event schema changes, and ABI breakages. |
+| **`diff`** | `sorark diff (--old <V1> --new <V2> \| --old-contract <C...> --network <NET> --new <V2> \| --old-rev <REF> --new-rev <REF>) [--format <FMT>] [--min-severity <SEV>] [--rpc-url <URL>]` | Compares `v1` and `v2` contracts (Rust source directories, git revisions, live on-chain bytecode fetched via Soroban RPC, or `.wasm` binaries) for `ScVal` storage layout corruption, event schema changes, and ABI breakages. |
 | **`inspect`** | `sorark inspect <WASM> [--format <FMT>]` | Decodes a `.wasm` binary's SEP-0048 `contractspecv0`, `contractenvmetav0`, and `contractmetav0` XDR sections and checks the 64 KiB ledger byte budget. |
 | **`rules`** | `sorark rules [--explain <RULE_ID>] [--format <FMT>]` | Lists all built-in analysis rules, categories, default severities, and remediations, or explains a specific rule with vulnerable vs. fixed code examples. |
 | **`init`** | `sorark init [--output <PATH>] [--force]` | Generates a documented `sorark.toml` configuration file in the project root. |
@@ -264,6 +276,12 @@ Global Options:
 | **`ARK-UPG-003`** | `upgrade-auth` | **Warning** | `sorark-diff` | `v2` adds or modifies `__constructor` parameters relative to `v1` without exposing a `migrate` entrypoint. |
 | **`ARK-WASM-001`** | `resource-budget` | **Warning / Error** | `sorark-wasm` | Compiled `.wasm` binary exceeds ledger byte budget (48 KiB warning / 64 KiB error) or lacks SEP-0048 `contractspecv0` / `contractenvmetav0` sections. |
 | **`ARK-WASM-002`** | `resource-budget` | **Warning** | `sorark-wasm` | Compiled `.wasm` binary requests excessive initial linear memory pages (> 16 pages / 1 MiB) or exports > 64 symbols. |
+| **`ARK-WASM-003`** | `resource-budget` | **Warning** | `sorark-wasm` | IEEE-754 floating-point (`f32`/`f64`) instructions detected in compiled Soroban WASM code sections, introducing precision rounding bugs. |
+| **`ARK-CRYPTO-001`** | `storage-safety` | **Warning** | `sorark-ast` | Randomness derived from `env.ledger().timestamp()` or `env.ledger().sequence()` modulo arithmetic, which is predictable and validator-manipulable. |
+| **`ARK-EVT-001`** | `upgrade-auth` | **Info** | `sorark-ast` | Public privileged entrypoint (`upgrade`, `set_admin`, `transfer_admin`, `pause`, `unpause`, `set_owner`) mutates storage or upgrades WASM without publishing a contract event. |
+| **`ARK-XCALL-001`** | `storage-safety` | **Warning** | `sorark-ast` | Storage `set`/`update`/`remove` executed after an external contract call (`env.invoke_contract` or a `*Client` method) in the same function (CEI violation). |
+| **`ARK-PANIC-001`** | `storage-safety` | **Info** | `sorark-ast` | `.unwrap()` / `.expect()` chained on `env.storage().<tier>().get(...)` in a public entrypoint; a missing or archived key traps the invocation. |
+| **`ARK-ARITH-001`** | `storage-safety` | **Info** | `sorark-ast` | Unchecked `+`, `-`, `*` (or compound assignment) on `i128` / `u128` locals in public entrypoints; overflow traps with partially applied state. |
 | **`ARK-SEP-041`** | `abi-compatibility` | **Error / Warning** | `sorark-ir` | Contract fails to implement one or more required Stellar SEP-41 `TokenInterface` entrypoints (`--sep41`), or warns when the standard `transfer` / `approve` / `burn` token events are missing. |
 | **`ARK-AUTH-003`** | `upgrade-auth` | **Error** | `sorark-ast` | Soroban Custom Account `__check_auth` takes a non-conformant parameter list (must be exactly `signature_payload`, `signatures`, `auth_contexts`) or omits cryptographic signature verification (`ed25519_verify`, `secp256r1_verify`, `secp256k1_recover`, BLS12-381), enabling full account takeover. |
 | **`ARK-DIFF-001`** | `storage-compatibility` | **Error** | `sorark-diff` | Incompatible `#[contracttype]` struct (`ScMap`) field removal/rename/type change or positional tuple struct (`ScVec`) mutation between `v1` and `v2`. |

@@ -120,7 +120,7 @@ mod tests {
             Severity::Error
         );
         assert!(find_rule_descriptor("ARK-STOR-005").is_some());
-        assert_eq!(builtin_rule_catalog().len(), 21);
+        assert_eq!(builtin_rule_catalog().len(), 28);
     }
 
     #[test]
