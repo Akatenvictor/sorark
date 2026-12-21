@@ -111,6 +111,18 @@ sorark --version
 
 *(Or build the latest `main` branch directly from GitHub: `cargo install --git https://github.com/sorark-labs/sorark sorark-cli`)*
 
+### Pre-Commit Hook
+
+Add to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/sorark-labs/sorark
+    rev: main
+    hooks:
+      - id: sorark-lint
+```
+
 ### Build & Run Against Bundled Soroban Contracts
 
 ```bash

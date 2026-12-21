@@ -111,6 +111,15 @@ pub struct WasmUpgradeCall {
     pub auth_seen_before_call: bool,
 }
 
+/// Recorded predictable randomness expression using `env.ledger().timestamp()` or `sequence()` with `%`.
+#[derive(Debug, Clone)]
+pub struct WeakRandomnessSite {
+    pub line: usize,
+    pub column: usize,
+    pub snippet: String,
+    pub source_method: String,
+}
+
 /// Summary of a single parsed function (`#[contractimpl]` method or module helper function).
 #[derive(Debug, Clone)]
 pub struct ParsedFunction {
@@ -131,6 +140,8 @@ pub struct ParsedFunction {
     pub external_calls: Vec<SiteRef>,
     pub storage_unwraps: Vec<StorageUnwrapSite>,
     pub arithmetic_ops: Vec<ArithmeticSite>,
+    pub weak_randomness_sites: Vec<WeakRandomnessSite>,
+    pub has_event_publish: bool,
 }
 
 /// Complete Pass-1 AST analysis context across a Soroban crate/module.
@@ -218,6 +229,31 @@ impl AstAnalysisContext {
             self.find_function(callee).is_some_and(|target| {
                 self.check_requires_auth_recursive(target, depth + 1, visited)
             })
+        })
+    }
+
+    /// Returns `true` if `func` or any helper it invokes publishes a contract event.
+    #[must_use]
+    pub fn function_publishes_event(&self, func: &ParsedFunction) -> bool {
+        let mut visited = HashSet::new();
+        self.check_publishes_event_recursive(func, 0, &mut visited)
+    }
+
+    fn check_publishes_event_recursive(
+        &self,
+        func: &ParsedFunction,
+        depth: usize,
+        visited: &mut HashSet<String>,
+    ) -> bool {
+        if depth > MAX_CALL_GRAPH_DEPTH || !visited.insert(func.name.clone()) {
+            return false;
+        }
+        if func.has_event_publish {
+            return true;
+        }
+        func.called_functions.iter().any(|callee| {
+            self.find_function(callee)
+                .is_some_and(|t| self.check_publishes_event_recursive(t, depth + 1, visited))
         })
     }
 

@@ -1,0 +1,6 @@
+- id: sorark-lint
+  name: sorark lint
+  entry: sorark lint
+  language: system
+  types: [rust]
+  pass_filenames: false

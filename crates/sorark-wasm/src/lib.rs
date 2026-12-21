@@ -168,4 +168,59 @@ mod tests {
         assert_eq!(report.module.functions[0].name, "deposit");
         assert!(report.diagnostics.is_empty());
     }
+
+    fn wasm_with_code_body(type_bytes: &[u8], body_bytes: &[u8]) -> Vec<u8> {
+        let mut wasm = encode_soroban_wasm_with_specs(22, &[]).unwrap();
+        // Type section (id = 1): 1 function type
+        wasm.push(0x01);
+        wasm.push((1 + type_bytes.len()) as u8);
+        wasm.push(0x01);
+        wasm.extend_from_slice(type_bytes);
+        // Function section (id = 3): 1 function of type 0
+        wasm.extend_from_slice(&[0x03, 0x02, 0x01, 0x00]);
+        // Code section (id = 10): 1 body
+        wasm.push(0x0a);
+        wasm.push((2 + body_bytes.len()) as u8);
+        wasm.push(0x01);
+        wasm.push(body_bytes.len() as u8);
+        wasm.extend_from_slice(body_bytes);
+        wasm
+    }
+
+    #[test]
+    fn detects_float_instructions_in_wasm_code_section() {
+        // () -> f64: f64.const 1.0; f64.const 2.0; f64.add; end
+        let type_sig = [0x60, 0x00, 0x01, 0x7c];
+        let body = [
+            0x00, // 0 locals
+            0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x3f, // f64.const 1.0
+            0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, // f64.const 2.0
+            0xa0, // f64.add
+            0x0b, // end
+        ];
+        let wasm = wasm_with_code_body(&type_sig, &body);
+        let report =
+            inspect_wasm_bytes("float_mod", "float.wasm", &wasm, &SorarkConfig::default()).unwrap();
+
+        assert_eq!(report.metrics.float_instruction_count, 3);
+        assert!(report.diagnostics.iter().any(|d| d.rule_id == "ARK-WASM-003"));
+
+        let mut disabled_cfg = SorarkConfig::default();
+        disabled_cfg.disabled_rules.insert("ARK-WASM-003".to_string());
+        let suppressed = inspect_wasm_bytes("float_mod", "float.wasm", &wasm, &disabled_cfg).unwrap();
+        assert!(!suppressed.diagnostics.iter().any(|d| d.rule_id == "ARK-WASM-003"));
+    }
+
+    #[test]
+    fn ignores_integer_only_wasm_code_section() {
+        // () -> i64: i64.const 1; i64.const 2; i64.add; end
+        let type_sig = [0x60, 0x00, 0x01, 0x7e];
+        let body = [0x00, 0x42, 0x01, 0x42, 0x02, 0x7c, 0x0b];
+        let wasm = wasm_with_code_body(&type_sig, &body);
+        let report =
+            inspect_wasm_bytes("int_mod", "int.wasm", &wasm, &SorarkConfig::default()).unwrap();
+
+        assert_eq!(report.metrics.float_instruction_count, 0);
+        assert!(!report.diagnostics.iter().any(|d| d.rule_id == "ARK-WASM-003"));
+    }
 }

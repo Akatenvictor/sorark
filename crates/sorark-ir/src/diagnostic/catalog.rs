@@ -34,8 +34,8 @@ pub fn find_rule_descriptor(rule_id: &str) -> Option<RuleDescriptor> {
         .find(|r| r.id.eq_ignore_ascii_case(rule_id.trim()))
 }
 
-/// Descriptors for the 10 Pass-2 Rust AST static analysis rules (`ARK-STOR-*`, `ARK-UPG-*`, `ARK-FOOT-*`).
-fn ast_rule_descriptors() -> [RuleDescriptor; 11] {
+/// Descriptors for the 13 Pass-2 Rust AST static analysis rules (`ARK-STOR-*`, `ARK-UPG-*`, `ARK-FOOT-*`, `ARK-CRYPTO-*`, `ARK-EVT-*`).
+fn ast_rule_descriptors() -> [RuleDescriptor; 13] {
     [
         RuleDescriptor {
             id: "ARK-STOR-001",
@@ -219,11 +219,40 @@ pub enum DataKey {
     env.storage().instance().extend_ttl(17_280, 518_400);
 }"#,
         },
+        RuleDescriptor {
+            id: "ARK-CRYPTO-001",
+            title: "Predictable Randomness from Ledger Timestamp or Sequence",
+            category: RuleCategory::StorageSafety,
+            default_severity: Severity::Warning,
+            description: "Detects env.ledger().timestamp() or env.ledger().sequence() used in modulo (%) operations to derive randomness, which is predictable and validator-manipulable.",
+            remediation: "Use Soroban's host PRNG (env.prng()) or a commit-reveal scheme instead of ledger timestamp/sequence modulo arithmetic.",
+            bad_example: r#"pub fn pick_winner(env: Env, count: u64) -> u64 {
+    env.ledger().timestamp() % count
+}"#,
+            good_example: r#"pub fn pick_winner(env: Env, count: u64) -> u64 {
+    env.prng().gen_range(0..count)
+}"#,
+        },
+        RuleDescriptor {
+            id: "ARK-EVT-001",
+            title: "Missing Contract Event on Privileged State Transition",
+            category: RuleCategory::UpgradeAuth,
+            default_severity: Severity::Info,
+            description: "Detects public privileged entrypoints (upgrade, set_admin, transfer_admin, pause, unpause, set_owner) that mutate storage or upgrade WASM without publishing a contract event.",
+            remediation: "Publish an event via env.events().publish(...) or #[contractevent] .publish(&env).",
+            bad_example: r#"pub fn set_admin(env: Env, new_admin: Address) {
+    env.storage().instance().set(&DataKey::Admin, &new_admin);
+}"#,
+            good_example: r#"pub fn set_admin(env: Env, new_admin: Address) {
+    env.storage().instance().set(&DataKey::Admin, &new_admin);
+    env.events().publish((symbol_short!("admin"),), new_admin);
+}"#,
+        },
     ]
 }
 
 /// Descriptors for compiled WebAssembly binary resource and SEP-0048/SEP-0041 checks (`ARK-WASM-*`, `ARK-SEP-*`).
-fn wasm_rule_descriptors() -> [RuleDescriptor; 3] {
+fn wasm_rule_descriptors() -> [RuleDescriptor; 4] {
     [
         RuleDescriptor {
             id: "ARK-WASM-001",
@@ -253,6 +282,20 @@ strip = "symbols""#,
 static SCRATCH_BUFFER: [u8; 2_097_152] = [0; 2_097_152];"#,
             good_example: r#"// Use Soroban host-managed collections (Bytes, Vec) instead of large static WASM buffers
 let buf = Bytes::new(&env);"#,
+        },
+        RuleDescriptor {
+            id: "ARK-WASM-003",
+            title: "Floating-Point Instructions in Compiled Soroban WASM",
+            category: RuleCategory::ResourceBudget,
+            default_severity: Severity::Warning,
+            description: "Detects IEEE-754 floating-point (`f32`/`f64`) instructions in compiled Soroban WASM code sections, which introduce precision rounding bugs and unnecessary VM cost.",
+            remediation: "Use deterministic fixed-point integer math (`i128`, `u128`, `I256`, `U256`) instead of `f32`/`f64`.",
+            bad_example: r#"pub fn fee(amount: f64, bps: f64) -> f64 {
+    amount * (bps / 10_000.0)
+}"#,
+            good_example: r#"pub fn fee(amount: i128, bps: i128) -> i128 {
+    (amount * bps) / 10_000
+}"#,
         },
         RuleDescriptor {
             id: "ARK-SEP-041",

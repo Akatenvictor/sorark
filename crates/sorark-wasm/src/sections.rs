@@ -8,8 +8,8 @@ use crate::metrics::WasmMetrics;
 use std::io::Cursor;
 use stellar_xdr::{Limited, Limits, ReadXdr, ScEnvMetaEntry, ScMetaEntry, ScSpecEntry};
 use wasmparser::{
-    CustomSectionReader, ExportSectionReader, ExternalKind, ImportSectionReader,
-    MemorySectionReader, Parser, Payload,
+    CustomSectionReader, ExportSectionReader, ExternalKind, FunctionBody, ImportSectionReader,
+    MemorySectionReader, Operator, Parser, Payload,
 };
 
 /// Walks all WebAssembly sections in `bytes`, populating `metrics` and returning
@@ -31,6 +31,7 @@ pub(crate) fn parse_wasm_sections(
             Payload::ImportSection(reader) => record_imports(path_label, reader, metrics)?,
             Payload::ExportSection(reader) => record_exports(path_label, reader, metrics)?,
             Payload::MemorySection(reader) => record_memory(path_label, reader, metrics)?,
+            Payload::CodeSectionEntry(body) => record_code_body(path_label, body, metrics)?,
             Payload::CustomSection(section) => {
                 decode_custom_section(path_label, &section, metrics, &mut spec_entries)?;
             }
@@ -91,6 +92,37 @@ fn record_memory(
         metrics.max_memory_pages = mem.maximum;
     }
     Ok(())
+}
+
+/// Scans a WebAssembly function body for IEEE-754 floating-point (`f32`/`f64`) operators.
+fn record_code_body(
+    path_label: &str,
+    body: FunctionBody<'_>,
+    metrics: &mut WasmMetrics,
+) -> Result<(), WasmEngineError> {
+    let mut reader = body
+        .get_operators_reader()
+        .map_err(|err| WasmEngineError::WasmParse {
+            path: path_label.to_string(),
+            message: err.to_string(),
+        })?;
+
+    while !reader.eof() {
+        let op = reader.read().map_err(|err| WasmEngineError::WasmParse {
+            path: path_label.to_string(),
+            message: err.to_string(),
+        })?;
+        if is_float_operator(&op) {
+            metrics.float_instruction_count += 1;
+        }
+    }
+    Ok(())
+}
+
+/// Returns `true` when `op` is an `f32` or `f64` WebAssembly instruction.
+fn is_float_operator(op: &Operator<'_>) -> bool {
+    let name = format!("{op:?}");
+    name.starts_with("F32") || name.starts_with("F64")
 }
 
 /// Dispatches SEP-0048 custom sections (`contractspecv0`, `contractenvmetav0`, `contractmetav0`)
